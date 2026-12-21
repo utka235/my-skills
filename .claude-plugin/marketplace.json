@@ -1,0 +1,13 @@
+{
+  "name": "my-skills",
+  "owner": { "name": "utka235" },
+  "metadata": { "description": "Personal skills for Claude." },
+  "plugins": [
+    {
+      "name": "explain-3d",
+      "source": "./plugins/explain-3d",
+      "description": "Researches a hard topic, resolves or lays out disagreements between sources, and builds an interactive explainer page with 3D models, charts, sliders and a quiz.",
+      "version": "1.1.0"
+    }
+  ]
+}
