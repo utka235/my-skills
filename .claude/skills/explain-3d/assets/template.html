@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPIC — інтерактивне пояснення</title>
+<!-- Template for the explain-3d skill. Replace every TOPIC/placeholder block. Example content: planet orbit. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root { --bg:#0f1220; --panel:#181c2f; --text:#e8eaf3; --muted:#9aa1bd; --accent:#6ea8ff; --warn:#ffb454; --ok:#4fd18b; --bad:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:56px 20px 32px; text-align:center; background:radial-gradient(ellipse at top, #24305e, var(--bg) 70%); }
+  header h1 { font-size:clamp(28px,5vw,46px); margin:0 0 10px; }
+  header p { color:var(--muted); max-width:640px; margin:0 auto; }
+  nav { position:sticky; top:0; z-index:5; background:#0f1220e6; backdrop-filter:blur(6px); display:flex; gap:14px; overflow-x:auto; padding:10px 20px; border-bottom:1px solid #262b45; }
+  nav a { color:var(--muted); text-decoration:none; white-space:nowrap; font-size:15px; }
+  nav a:hover { color:var(--text); }
+  section { max-width:1100px; margin:0 auto; padding:48px 20px; display:grid; grid-template-columns:1fr 1.25fr; gap:32px; align-items:start; }
+  section.full { grid-template-columns:1fr; max-width:760px; }
+  @media (max-width:860px) { section { grid-template-columns:1fr; } }
+  h2 { margin-top:0; font-size:28px; }
+  .text p { max-width:70ch; }
+  .viz { background:var(--panel); border-radius:14px; padding:14px; position:relative; }
+  .scene { width:100%; height:420px; border-radius:10px; overflow:hidden; position:relative; }
+  .scene canvas { display:block; }
+  .label3d { position:absolute; pointer-events:none; font-size:13px; background:#000a; padding:2px 6px; border-radius:6px; transform:translate(-50%,-130%); white-space:nowrap; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-top:12px; font-size:15px; }
+  .controls input[type=range] { width:180px; accent-color:var(--accent); }
+  button { background:#2a3160; color:var(--text); border:0; padding:8px 14px; border-radius:8px; cursor:pointer; font:inherit; font-size:15px; }
+  button:hover { background:#36408a; }
+  .caption { color:var(--muted); font-size:14px; margin-top:8px; min-height:1.6em; }
+  .formula { margin-top:8px; font-size:18px; }
+  .box { border-left:4px solid var(--warn); background:#2a2416; padding:14px 18px; border-radius:8px; margin:18px 0; }
+  .box.myth h3 { color:var(--warn); margin:0 0 6px; font-size:18px; }
+  .views { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-top:14px; }
+  .view { background:var(--panel); border-radius:12px; padding:14px 16px; border-top:4px solid var(--accent); }
+  .view h4 { margin:0 0 6px; } .view .who { color:var(--muted); font-size:14px; }
+  .view .pro::before { content:"＋ "; color:var(--ok); } .view .con::before { content:"− "; color:var(--bad); }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:20px; background:#2f3b6b; margin-left:6px; }
+  .quiz .q { background:var(--panel); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .quiz .opts { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+  .quiz .opts button { text-align:left; }
+  .quiz .opts button.right { background:#1f5a3c; } .quiz .opts button.wrong { background:#6a2630; }
+  .quiz .exp { color:var(--muted); font-size:15px; margin-top:8px; }
+  .sources li { margin-bottom:6px; } .sources a { color:var(--accent); }
+  footer { text-align:center; color:var(--muted); padding:30px; font-size:14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>TOPIC: як це працює</h1>
+  <p>HOOK — одне питання, яке робить тему конкретною. Крути моделі мишкою, змінюй повзунки — і дивись, що відбувається.</p>
+</header>
+
+<nav>
+  <a href="#s1">1. Модель</a>
+  <a href="#s2">2. Залежність</a>
+  <a href="#debate">Думки розходяться</a>
+  <a href="#quiz">Перевір себе</a>
+  <a href="#sources">Джерела</a>
+</nav>
+
+<!-- SECTION with 3D scene + slider -->
+<section id="s1">
+  <div class="text">
+    <h2>1. Головна ідея</h2>
+    <p>Пояснення ідеї простими словами, 2–5 коротких абзаців. Посилайся на те, що видно в моделі праворуч.</p>
+    <div class="box myth">
+      <h3>Поширена помилка</h3>
+      <p>Що часто думають неправильно, чому так здається — і як насправді (з посиланням на джерело [1]).</p>
+    </div>
+  </div>
+  <div class="viz">
+    <div class="scene" id="scene1"></div>
+    <div class="controls">
+      <label>Швидкість: <input type="range" id="speed" min="0" max="3" step="0.1" value="1"> <span id="speedVal">1.0</span>×</label>
+      <label>Радіус: <input type="range" id="radius" min="1.5" max="4" step="0.1" value="2.5"></label>
+      <button id="reset1">Скинути вигляд</button>
+    </div>
+    <div class="caption" id="cap1">Модель спрощена: масштаб не дотримано.</div>
+    <div class="formula" id="formula1"></div>
+  </div>
+</section>
+
+<!-- SECTION with chart -->
+<section id="s2">
+  <div class="text">
+    <h2>2. Як одне залежить від іншого</h2>
+    <p>Пояснення залежності. Поведи повзунок і подивись, як змінюється крива.</p>
+  </div>
+  <div class="viz">
+    <canvas id="chart1" height="260"></canvas>
+    <div class="controls">
+      <label>Параметр a: <input type="range" id="paramA" min="0.5" max="3" step="0.1" value="1.5"> <span id="aVal">1.5</span></label>
+    </div>
+    <div class="caption" id="cap2"></div>
+  </div>
+</section>
+
+<!-- DEBATE block: use when sources genuinely disagree -->
+<section id="debate" class="full">
+  <div>
+    <h2>Думки розходяться</h2>
+    <p>Коротко: у чому суть суперечки і чому її досі не вирішено. Яка позиція мейнстрімна (якщо є).</p>
+    <div class="views">
+      <div class="view"><h4>Позиція A <span class="tag">більшість</span></h4>
+        <div class="who">Хто так вважає [2]</div>
+        <p class="pro">Найсильніший аргумент</p><p class="con">Слабке місце</p></div>
+      <div class="view"><h4>Позиція B</h4>
+        <div class="who">Хто так вважає [3]</div>
+        <p class="pro">Найсильніший аргумент</p><p class="con">Слабке місце</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="quiz" class="full quiz">
+  <div>
+    <h2>Перевір себе</h2>
+    <div id="quizBox"></div>
+  </div>
+</section>
+
+<section id="sources" class="full sources">
+  <div>
+    <h2>Джерела</h2>
+    <ol>
+      <li><a href="https://example.org" target="_blank" rel="noopener">Назва джерела</a> — що саме підтверджує.</li>
+      <li><a href="https://example.org" target="_blank" rel="noopener">Назва джерела</a> — позиція A.</li>
+      <li><a href="https://example.org" target="_blank" rel="noopener">Назва джерела</a> — позиція B.</li>
+    </ol>
+  </div>
+</section>
+
+<footer>Створено для навчання. Спрощення в моделях позначені в підписах.</footer>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------- Reusable 3D scene helper ---------- */
+function makeScene(container, { camPos = [0, 4, 7] } = {}) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0b0e1a);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 1000);
+  camera.position.set(...camPos);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(5, 8, 5); scene.add(sun);
+
+  const labels = []; // {el, obj}
+  function addLabel(obj, text) {
+    const el = document.createElement('div'); el.className = 'label3d'; el.textContent = text;
+    container.appendChild(el); labels.push({ el, obj });
+  }
+  function resize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(container); resize();
+
+  let visible = true, onFrame = () => {};
+  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(container);
+  const clock = new THREE.Clock(), v = new THREE.Vector3();
+  renderer.setAnimationLoop(() => {
+    const dt = clock.getDelta();
+    if (!visible) return;
+    onFrame(dt); controls.update(); renderer.render(scene, camera);
+    const w = container.clientWidth, h = container.clientHeight;
+    for (const { el, obj } of labels) {
+      obj.getWorldPosition(v); v.project(camera);
+      el.style.left = (v.x * 0.5 + 0.5) * w + 'px';
+      el.style.top = (-v.y * 0.5 + 0.5) * h + 'px';
+      el.style.display = v.z < 1 ? 'block' : 'none';
+    }
+  });
+  const home = camera.position.clone();
+  return { scene, camera, controls, addLabel,
+    setOnFrame: f => (onFrame = f),
+    reset: () => { camera.position.copy(home); controls.target.set(0, 0, 0); } };
+}
+
+/* ---------- Scene 1 (example: body orbiting a star) ---------- */
+const s1 = makeScene(document.getElementById('scene1'));
+const star = new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 48), new THREE.MeshBasicMaterial({ color: 0xffcc55 }));
+s1.scene.add(star); s1.scene.add(new THREE.PointLight(0xffdd88, 30, 0, 1.5));
+const planet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 32), new THREE.MeshStandardMaterial({ color: 0x4f8cff }));
+s1.scene.add(planet);
+const orbitLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x3a4680 }));
+s1.scene.add(orbitLine);
+s1.addLabel(star, 'Зоря'); s1.addLabel(planet, 'Планета');
+
+let speed = 1, radius = 2.5, angle = 0;
+function drawOrbit() {
+  const pts = []; for (let i = 0; i <= 128; i++) { const t = i / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(t) * radius, 0, Math.sin(t) * radius)); }
+  orbitLine.geometry.setFromPoints(pts);
+}
+drawOrbit();
+s1.setOnFrame(dt => {
+  angle += dt * speed * Math.pow(2.5 / radius, 1.5); // Kepler-like: farther = slower
+  planet.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+});
+function updateFormula() {
+  const T = Math.pow(radius / 2.5, 1.5);
+  const tex = String.raw`T \propto r^{3/2} \Rightarrow T = ${T.toFixed(2)}\,T_0`;
+  const el = document.getElementById('formula1');
+  if (window.katex) katex.render(tex, el); else el.textContent = `T ≈ ${T.toFixed(2)}·T₀`;
+}
+document.getElementById('speed').oninput = e => { speed = +e.target.value; document.getElementById('speedVal').textContent = speed.toFixed(1); };
+document.getElementById('radius').oninput = e => {
+  radius = +e.target.value; drawOrbit(); updateFormula();
+  document.getElementById('cap1').textContent = `Радіус ${radius.toFixed(1)} → період у ${Math.pow(radius / 2.5, 1.5).toFixed(2)} раза від початкового: далека планета рухається повільніше.`;
+};
+document.getElementById('reset1').onclick = s1.reset;
+window.addEventListener('load', updateFormula);
+
+/* ---------- Chart (Chart.js) ---------- */
+const xs = Array.from({ length: 41 }, (_, i) => i / 4);
+const fn = (a, x) => Math.pow(x, a);
+const chart = new Chart(document.getElementById('chart1'), {
+  type: 'line',
+  data: { labels: xs.map(x => x.toFixed(1)), datasets: [{ label: 'y = x^a', data: xs.map(x => fn(1.5, x)), borderColor: '#6ea8ff', pointRadius: 0, tension: .2 }] },
+  options: { animation: { duration: 200 }, plugins: { legend: { labels: { color: '#e8eaf3' } } },
+    scales: { x: { ticks: { color: '#9aa1bd', maxTicksLimit: 11 }, title: { display: true, text: 'x', color: '#9aa1bd' } },
+              y: { ticks: { color: '#9aa1bd' }, title: { display: true, text: 'y', color: '#9aa1bd' } } } }
+});
+document.getElementById('paramA').oninput = e => {
+  const a = +e.target.value; document.getElementById('aVal').textContent = a.toFixed(1);
+  chart.data.datasets[0].data = xs.map(x => fn(a, x)); chart.update();
+  document.getElementById('cap2').textContent = a > 1 ? 'a > 1: крива росте все швидше.' : 'a < 1: ріст сповільнюється.';
+};
+
+/* ---------- Quiz ---------- */
+const quiz = [
+  { q: 'Питання 1?', opts: ['Варіант A', 'Варіант B', 'Варіант C'], right: 1, exp: 'Чому правильна відповідь саме B.' },
+  { q: 'Питання 2?', opts: ['Так', 'Ні'], right: 0, exp: 'Пояснення.' },
+];
+const qb = document.getElementById('quizBox');
+quiz.forEach(item => {
+  const d = document.createElement('div'); d.className = 'q';
+  d.innerHTML = `<strong>${item.q}</strong><div class="opts"></div><div class="exp"></div>`;
+  item.opts.forEach((o, i) => {
+    const b = document.createElement('button'); b.textContent = o;
+    b.onclick = () => {
+      d.querySelectorAll('button').forEach((x, j) => x.classList.toggle('right', j === item.right));
+      if (i !== item.right) b.classList.add('wrong');
+      d.querySelector('.exp').textContent = (i === item.right ? '✓ Правильно. ' : '✗ Не зовсім. ') + item.exp;
+    };
+    d.querySelector('.opts').appendChild(b);
+  });
+  qb.appendChild(d);
+});
+</script>
+</body>
+</html>
