@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TOPIC — інтерактивне пояснення</title>
 <!-- Template for the explain-3d skill. Replace every TOPIC/placeholder block. Example content: planet orbit. -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
-<script type="importmap">
-{ "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
-</script>
+<!--
+  Libraries load from cdnjs.cloudflare.com first: claude.ai artifacts block every other CDN.
+  three.js r128 is the build cdnjs serves as a classic global script (window.THREE),
+  so the page uses its own small orbit control (makeOrbit) instead of OrbitControls.
+  loadScript() tries each URL in turn, so the file also works when opened outside claude.ai.
+-->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <style>
   :root { --bg:#0f1220; --panel:#181c2f; --text:#e8eaf3; --muted:#9aa1bd; --accent:#6ea8ff; --warn:#ffb454; --ok:#4fd18b; --bad:#ff6b6b; }
   * { box-sizing:border-box; }
@@ -143,9 +141,55 @@
 
 <footer>Створено для навчання. Спрощення в моделях позначені в підписах.</footer>
 
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+<script>
+/* ---------- Library loader: cdnjs first (the only CDN claude.ai artifacts allow), then fallbacks ---------- */
+function loadScript(urls) {
+  return urls.reduce((p, url) => p.catch(() => new Promise((ok, fail) => {
+    const s = document.createElement('script'); s.src = url; s.onload = ok; s.onerror = fail;
+    document.head.appendChild(s);
+  })), Promise.reject());
+}
+const LIBS = {
+  three: ['https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+          'https://unpkg.com/three@0.128.0/build/three.min.js'],
+  chart: ['https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js',
+          'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js',
+          'https://unpkg.com/chart.js@4.4.1/dist/chart.umd.js'],
+  katex: ['https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js',
+          'https://unpkg.com/katex@0.16.9/dist/katex.min.js'],
+};
+function libFailed(el, name) {
+  el.innerHTML = `<p style="padding:20px;color:#ffb454">Не вдалося завантажити ${name}. Перевір інтернет і онови сторінку.</p>`;
+}
+
+/* ---------- Small orbit control (drag = rotate, wheel/pinch = zoom), no extra library ---------- */
+function makeOrbit(camera, dom, target) {
+  const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+  const home = sph.clone(); let drag = null, pinch = null;
+  function apply() {
+    sph.phi = Math.min(Math.max(0.05, sph.phi), Math.PI - 0.05);
+    sph.radius = Math.min(Math.max(1, sph.radius), 60);
+    camera.position.setFromSpherical(sph).add(target); camera.lookAt(target);
+  }
+  dom.style.touchAction = 'none';
+  dom.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; dom.setPointerCapture(e.pointerId); });
+  dom.addEventListener('pointermove', e => {
+    if (!drag || pinch) return;
+    sph.theta -= (e.clientX - drag.x) * 0.008; sph.phi -= (e.clientY - drag.y) * 0.008;
+    drag = { x: e.clientX, y: e.clientY }; apply();
+  });
+  dom.addEventListener('pointerup', () => (drag = null));
+  dom.addEventListener('wheel', e => { e.preventDefault(); sph.radius *= 1 + Math.sign(e.deltaY) * 0.1; apply(); }, { passive: false });
+  dom.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); });
+  dom.addEventListener('touchmove', e => {
+    if (e.touches.length !== 2 || !pinch) return;
+    const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    sph.radius *= pinch / d; pinch = d; apply();
+  });
+  dom.addEventListener('touchend', () => (pinch = null));
+  apply();
+  return { reset: () => { sph.copy(home); apply(); } };
+}
 
 /* ---------- Reusable 3D scene helper ---------- */
 function makeScene(container, { camPos = [0, 4, 7] } = {}) {
@@ -156,8 +200,7 @@ function makeScene(container, { camPos = [0, 4, 7] } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   container.appendChild(renderer.domElement);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  const orbit = makeOrbit(camera, renderer.domElement, new THREE.Vector3(0, 0, 0));
   scene.add(new THREE.AmbientLight(0xffffff, 0.35));
   const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(5, 8, 5); scene.add(sun);
 
@@ -178,7 +221,7 @@ function makeScene(container, { camPos = [0, 4, 7] } = {}) {
   renderer.setAnimationLoop(() => {
     const dt = clock.getDelta();
     if (!visible) return;
-    onFrame(dt); controls.update(); renderer.render(scene, camera);
+    onFrame(dt); renderer.render(scene, camera);
     const w = container.clientWidth, h = container.clientHeight;
     for (const { el, obj } of labels) {
       obj.getWorldPosition(v); v.project(camera);
@@ -187,63 +230,65 @@ function makeScene(container, { camPos = [0, 4, 7] } = {}) {
       el.style.display = v.z < 1 ? 'block' : 'none';
     }
   });
-  const home = camera.position.clone();
-  return { scene, camera, controls, addLabel,
-    setOnFrame: f => (onFrame = f),
-    reset: () => { camera.position.copy(home); controls.target.set(0, 0, 0); } };
+  return { scene, camera, addLabel, setOnFrame: f => (onFrame = f), reset: orbit.reset };
 }
 
 /* ---------- Scene 1 (example: body orbiting a star) ---------- */
-const s1 = makeScene(document.getElementById('scene1'));
-const star = new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 48), new THREE.MeshBasicMaterial({ color: 0xffcc55 }));
-s1.scene.add(star); s1.scene.add(new THREE.PointLight(0xffdd88, 30, 0, 1.5));
-const planet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 32), new THREE.MeshStandardMaterial({ color: 0x4f8cff }));
-s1.scene.add(planet);
-const orbitLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x3a4680 }));
-s1.scene.add(orbitLine);
-s1.addLabel(star, 'Зоря'); s1.addLabel(planet, 'Планета');
-
-let speed = 1, radius = 2.5, angle = 0;
-function drawOrbit() {
-  const pts = []; for (let i = 0; i <= 128; i++) { const t = i / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(t) * radius, 0, Math.sin(t) * radius)); }
-  orbitLine.geometry.setFromPoints(pts);
-}
-drawOrbit();
-s1.setOnFrame(dt => {
-  angle += dt * speed * Math.pow(2.5 / radius, 1.5); // Kepler-like: farther = slower
-  planet.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
-});
+let radius = 2.5;
 function updateFormula() {
   const T = Math.pow(radius / 2.5, 1.5);
   const tex = String.raw`T \propto r^{3/2} \Rightarrow T = ${T.toFixed(2)}\,T_0`;
   const el = document.getElementById('formula1');
   if (window.katex) katex.render(tex, el); else el.textContent = `T ≈ ${T.toFixed(2)}·T₀`;
 }
-document.getElementById('speed').oninput = e => { speed = +e.target.value; document.getElementById('speedVal').textContent = speed.toFixed(1); };
-document.getElementById('radius').oninput = e => {
-  radius = +e.target.value; drawOrbit(); updateFormula();
-  document.getElementById('cap1').textContent = `Радіус ${radius.toFixed(1)} → період у ${Math.pow(radius / 2.5, 1.5).toFixed(2)} раза від початкового: далека планета рухається повільніше.`;
-};
-document.getElementById('reset1').onclick = s1.reset;
-window.addEventListener('load', updateFormula);
+loadScript(LIBS.three).then(() => {
+  const s1 = makeScene(document.getElementById('scene1'));
+  const star = new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 48), new THREE.MeshBasicMaterial({ color: 0xffcc55 }));
+  s1.scene.add(star); s1.scene.add(new THREE.PointLight(0xffdd88, 2, 0, 1));
+  const planet = new THREE.Mesh(new THREE.SphereGeometry(0.22, 32, 32), new THREE.MeshStandardMaterial({ color: 0x4f8cff }));
+  s1.scene.add(planet);
+  const orbitLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x3a4680 }));
+  s1.scene.add(orbitLine);
+  s1.addLabel(star, 'Зоря'); s1.addLabel(planet, 'Планета');
+
+  let speed = 1, angle = 0;
+  function drawOrbit() {
+    const pts = []; for (let i = 0; i <= 128; i++) { const t = i / 128 * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(t) * radius, 0, Math.sin(t) * radius)); }
+    orbitLine.geometry.setFromPoints(pts);
+  }
+  drawOrbit();
+  s1.setOnFrame(dt => {
+    angle += dt * speed * Math.pow(2.5 / radius, 1.5); // Kepler-like: farther = slower
+    planet.position.set(Math.cos(angle) * radius, 0, Math.sin(angle) * radius);
+  });
+  document.getElementById('speed').oninput = e => { speed = +e.target.value; document.getElementById('speedVal').textContent = speed.toFixed(1); };
+  document.getElementById('radius').oninput = e => {
+    radius = +e.target.value; drawOrbit(); updateFormula();
+    document.getElementById('cap1').textContent = `Радіус ${radius.toFixed(1)} → період у ${Math.pow(radius / 2.5, 1.5).toFixed(2)} раза від початкового: далека планета рухається повільніше.`;
+  };
+  document.getElementById('reset1').onclick = s1.reset;
+}).catch(() => libFailed(document.getElementById('scene1'), '3D-бібліотеку'));
+loadScript(LIBS.katex).then(updateFormula).catch(updateFormula);
 
 /* ---------- Chart (Chart.js) ---------- */
-const xs = Array.from({ length: 41 }, (_, i) => i / 4);
-const fn = (a, x) => Math.pow(x, a);
-const chart = new Chart(document.getElementById('chart1'), {
-  type: 'line',
-  data: { labels: xs.map(x => x.toFixed(1)), datasets: [{ label: 'y = x^a', data: xs.map(x => fn(1.5, x)), borderColor: '#6ea8ff', pointRadius: 0, tension: .2 }] },
-  options: { animation: { duration: 200 }, plugins: { legend: { labels: { color: '#e8eaf3' } } },
-    scales: { x: { ticks: { color: '#9aa1bd', maxTicksLimit: 11 }, title: { display: true, text: 'x', color: '#9aa1bd' } },
-              y: { ticks: { color: '#9aa1bd' }, title: { display: true, text: 'y', color: '#9aa1bd' } } } }
-});
-document.getElementById('paramA').oninput = e => {
-  const a = +e.target.value; document.getElementById('aVal').textContent = a.toFixed(1);
-  chart.data.datasets[0].data = xs.map(x => fn(a, x)); chart.update();
-  document.getElementById('cap2').textContent = a > 1 ? 'a > 1: крива росте все швидше.' : 'a < 1: ріст сповільнюється.';
-};
+loadScript(LIBS.chart).then(() => {
+  const xs = Array.from({ length: 41 }, (_, i) => i / 4);
+  const fn = (a, x) => Math.pow(x, a);
+  const chart = new Chart(document.getElementById('chart1'), {
+    type: 'line',
+    data: { labels: xs.map(x => x.toFixed(1)), datasets: [{ label: 'y = x^a', data: xs.map(x => fn(1.5, x)), borderColor: '#6ea8ff', pointRadius: 0, tension: .2 }] },
+    options: { animation: { duration: 200 }, plugins: { legend: { labels: { color: '#e8eaf3' } } },
+      scales: { x: { ticks: { color: '#9aa1bd', maxTicksLimit: 11 }, title: { display: true, text: 'x', color: '#9aa1bd' } },
+                y: { ticks: { color: '#9aa1bd' }, title: { display: true, text: 'y', color: '#9aa1bd' } } } }
+  });
+  document.getElementById('paramA').oninput = e => {
+    const a = +e.target.value; document.getElementById('aVal').textContent = a.toFixed(1);
+    chart.data.datasets[0].data = xs.map(x => fn(a, x)); chart.update();
+    document.getElementById('cap2').textContent = a > 1 ? 'a > 1: крива росте все швидше.' : 'a < 1: ріст сповільнюється.';
+  };
+}).catch(() => libFailed(document.getElementById('chart1').parentElement, 'бібліотеку графіків'));
 
-/* ---------- Quiz ---------- */
+/* ---------- Quiz (no library) ---------- */
 const quiz = [
   { q: 'Питання 1?', opts: ['Варіант A', 'Варіант B', 'Варіант C'], right: 1, exp: 'Чому правильна відповідь саме B.' },
   { q: 'Питання 2?', opts: ['Так', 'Ні'], right: 0, exp: 'Пояснення.' },

@@ -27,7 +27,7 @@ Pick the visual by the *shape of the idea*, not by the subject. One section = on
 - **Highlight on hover/click**: raycasting on meshes → highlight part and show its description in a side panel.
 - **Live formula**: KaTeX-rendered formula where numbers update with the slider, e.g. `F = G·m₁·m₂/r² = 3.2·10²² Н`.
 - **Before/after toggle** for misconceptions: show the wrong mental model, then the correct one, in the same visual.
-- **Guided tour**: "Show me" button that animates the camera to the next interesting spot (tween camera.position + controls.target).
+- **Guided tour**: "Show me" button that animates the camera to the next interesting spot (tween camera.position, then camera.lookAt the spot).
 
 ## Three.js snippets
 

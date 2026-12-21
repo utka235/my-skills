@@ -49,12 +49,12 @@ Before coding, sketch a plan (keep it in your head or a scratch note; show the u
 Use 3D where it truly helps (geometry, molecules, orbits, anatomy, machines, fields, surfaces of functions, crystal lattices, architecture). For a topic with nothing spatial in it, don't force 3D — a great animated diagram or chart beats a gimmicky rotating cube. Most topics still benefit from at least one 3D or animated scene, so look for one (e.g., 3D surface of a function, 3D bar landscape of data, a timeline in 3D space).
 
 ### 5. Build the page
-Start from `assets/template.html` — it already has the layout, a working Three.js scene with orbit controls, a slider wired to the scene, a Chart.js chart, a misconception box, a "views differ" block, a quiz and a sources list. Copy it, then replace the placeholder content.
+Start from `assets/template.html` — it already has the layout, a working Three.js scene with orbit controls, a slider wired to the scene, a Chart.js chart, a misconception box, a "views differ" block, a quiz and a sources list. Copy it, then replace the placeholder content. Keep its library loader and orbit control: they are what make the page work inside claude.ai.
 
 Technical rules (they keep the page working everywhere):
-- **One self-contained HTML file.** Libraries from CDN via `<script type="importmap">` / `<script src>`: Three.js (+ OrbitControls), Chart.js, optionally KaTeX for formulas, D3 only if really needed. No build step.
+- **One self-contained HTML file, libraries only from cdnjs.cloudflare.com.** In the regular Claude app (claude.ai, desktop, phone) the page is shown as an HTML artifact, and artifacts block scripts from every other CDN (jsdelivr, unpkg, esm.sh…) — a page built on them shows empty boxes. Use the template's `loadScript()` with cdnjs URLs first: Three.js **r128** (`three.js/r128/three.min.js`, global `THREE`), Chart.js 4.4.1, KaTeX 0.16.9, D3 7.8.5 (`d3/7.8.5/d3.min.js`) only if really needed. r128 has no OrbitControls on cdnjs, so use the template's `makeOrbit()`; don't use ES-module imports or import maps. Avoid APIs added after r128 (e.g. `CapsuleGeometry` does not exist there — build a capsule from a cylinder and two spheres). No build step, no `localStorage`/`sessionStorage` (artifacts block them).
 - **Build 3D models procedurally** from Three.js primitives (spheres, cylinders, tubes, custom BufferGeometry, lines). Don't depend on external .glb/.obj files that may not exist. Label parts with HTML overlay labels or sprites so the user knows what they're looking at.
-- **Every 3D scene**: OrbitControls (rotate/zoom), a "reset view" button, good lighting, sensible default camera, `resize` handling, and pause rendering when off-screen (IntersectionObserver) so several scenes don't kill the laptop.
+- **Every 3D scene**: rotate/zoom with `makeOrbit()`, a "reset view" button, good lighting, sensible default camera, `resize` handling, and pause rendering when off-screen (IntersectionObserver) so several scenes don't kill the laptop.
 - **Interactivity with meaning**: sliders/toggles change real parameters of the model or chart, and a short live caption explains what just changed ("Зменшуємо масу → орбіта розширюється, бо…"). Formulas update live with values where it makes sense.
 - **Images**: prefer drawn visuals (SVG/canvas/3D). Use external images only from stable, license-friendly sources (e.g., Wikimedia Commons) with credit; never hotlink something that may disappear without a fallback.
 - **Readable**: dark-or-light clean theme, max ~70 characters per text line, big clear headings, mobile works (scenes stack, controls tappable). Formulas through KaTeX, not images.
@@ -66,10 +66,15 @@ Open the page in a headless browser (Playwright is usually available: `require('
 - sliders/toggles change the visual;
 - the quiz responds;
 - every fact on the page traces to your claims list; every debate block names its sources.
-Fix what's broken. If the CDN is blocked in your environment, test with locally installed copies (`npm i three chart.js` and temporarily point the import map at `node_modules`), then restore the CDN URLs in the delivered file.
+Fix what's broken. If cdnjs is blocked in your environment, test with locally installed copies (`npm i three@0.128.0 chart.js@4.4.1 katex@0.16.9` and temporarily point the URLs at `node_modules`), then restore the cdnjs URLs in the delivered file.
+
+In the regular Claude app there is usually no browser to test with. Then review the code carefully instead: every element id used in JS exists in the HTML, every library is loaded from cdnjs through `loadScript()` before use, no module imports, no storage APIs. If a code-execution sandbox is available, at least run `node --check` on the extracted script.
 
 ### 7. Deliver
-- If an artifacts/publishing tool is available (e.g., claude-artifacts), read its guide first and publish the page there so the user gets a link; otherwise save the `.html` file and send it/name its path so the user can open it in a browser.
+Pick the delivery that fits where you are running:
+- **Regular Claude app (claude.ai / desktop / phone):** create the page as an **HTML artifact** (type `text/html`) so it opens right in the chat, interactive. If the page is too long for one artifact, trim prose before trimming visuals. Optionally also offer it as a downloadable `.html` file if file creation is available.
+- **Claude Code / environments with an artifacts or publishing tool** (e.g., claude-artifacts): read that tool's guide first and publish there so the user gets a link.
+- **Otherwise:** save the `.html` file and send it / name its path so the user can open it in a browser.
 - In chat, keep it short: what the page covers, the 1–3 most important findings, and **explicitly list any contradictions you found** and how you resolved them (or that views genuinely differ). Then offer: go deeper on a section, add more 3D, make it simpler/harder.
 
 ## Quality bar (check before you finish)
